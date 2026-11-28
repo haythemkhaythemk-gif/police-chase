@@ -4,7 +4,6 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { spawn } = require('node:child_process');
-const { app } = require('electron');
 
 const { owner, repo } = require('./release-config');
 
@@ -84,6 +83,7 @@ function quote(value) {
 }
 
 function installAndRestart(installerPath) {
+  const { app } = require('electron');
   // The NSIS installer is built per-user; /S runs it silently. A tiny batch
   // script waits for this process to exit, installs, then relaunches the game.
   const restartArgs = app.isPackaged ? [] : [app.getAppPath()];
@@ -109,6 +109,7 @@ function installAndRestart(installerPath) {
 
 async function checkInstallAndRestart({ currentVersion, onLog } = {}) {
   if (process.env.PC_SKIP_UPDATE === '1') return;
+  const { app } = require('electron');
   const log = onLog || (() => {});
   const update = await checkForUpdates(currentVersion || app.getVersion());
   if (!update) return;
