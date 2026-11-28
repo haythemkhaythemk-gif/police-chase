@@ -21,13 +21,16 @@ automatically.
 ## Host (Player 1)
 
 1. Open the game.
-2. Click **CREATE ROOM** and choose your one-letter ball identifier (A-Z).
+2. Click **CREATE ROOM** and choose your one-letter ball identifier (A-Z). The
+   host settings panel opens; the room is not created yet.
 3. Set the round duration (1-3600 seconds), ball size (Small/Medium/Large/Custom),
    and optionally open **MAP EDITOR** to draw, save and choose danger barriers.
-4. Wait until the invitation link appears (the local server and Cloudflare
+4. Click **START ROOM WITH THESE SETTINGS**. Only now are the duration, ball size
+   and selected map fixed for the room.
+5. Wait until the invitation link appears (the local server and Cloudflare
    tunnel start automatically).
-5. Click **COPY** and send the link to the other player.
-6. Keep the game open and online during the match.
+6. Click **COPY** and send the link to the other player.
+7. Keep the game open and online during the match.
 
 Room settings and the selected map are fixed for that room; choose a different
 map or size when creating another room.
@@ -92,7 +95,7 @@ the authoritative server: roles, handshake, third-player rejection, capture
 result, custom duration, fixed room settings, letter validation/uniqueness,
 barrier geometry and barrier elimination.
 
-The installer is produced at `dist\Police Chase Setup 1.0.2.exe`.
+The installer is produced at `dist\Police Chase Setup 1.0.3.exe`.
 
 ## Automatic updates and publishing
 
