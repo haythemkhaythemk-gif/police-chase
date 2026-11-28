@@ -156,9 +156,21 @@ $('createBtn').addEventListener('click', () => {
   showLetterPrompt({
     message: 'Your ball will display this letter. It stays with you when roles switch.',
     initial: desiredLetter,
-    onConfirm: createRoomWithSettings,
+    onConfirm: () => {
+      // First step only: reveal the host controls. The room is not created
+      // until START ROOM is pressed, so the drawn map is included in it.
+      manualDisconnect = false;
+      isHost = true;
+      $('hostSetup').classList.remove('hidden');
+      $('joinPanel').classList.add('hidden');
+      $('hostPanel').classList.add('hidden');
+      updateSetupStatus();
+      $('startRoomBtn').focus();
+    },
   });
 });
+
+$('startRoomBtn').addEventListener('click', createRoomWithSettings);
 
 async function createRoomWithSettings() {
   const roundSeconds = Number($('duration').value);
@@ -178,7 +190,10 @@ async function createRoomWithSettings() {
   $('hostPanel').classList.remove('hidden');
   $('joinPanel').classList.add('hidden');
   $('hostStatus').textContent = 'Starting server and Cloudflare tunnel...';
-  $('createBtn').disabled = true;
+  $('setupStatus').textContent =
+    `Starting room: ${roundSeconds}s, ${settings.ballRadius.toFixed(3)} radius, `
+    + `${settings.map.barriers.length} barrier(s).`;
+  $('startRoomBtn').disabled = true;
   try {
     const result = await window.gameApi.createRoom(settings);
     $('inviteLink').value = result.link;
@@ -189,7 +204,7 @@ async function createRoomWithSettings() {
     $('hostStatus').textContent = '';
     showError(`Could not create room: ${error.message || error}`);
   } finally {
-    $('createBtn').disabled = false;
+    $('startRoomBtn').disabled = false;
   }
 }
 
@@ -437,6 +452,16 @@ function updateSizeControls() {
 
 $('ballSize').addEventListener('change', updateSizeControls);
 $('customSize').addEventListener('input', updateSizeControls);
+$('duration').addEventListener('input', updateSetupStatus);
+
+function updateSetupStatus() {
+  const element = $('setupStatus');
+  if (!element) return;
+  const data = currentMapData();
+  const count = (data.barriers || []).length;
+  element.textContent = `Current selection: ${$('duration').value}s, `
+    + `${count} danger barrier(s). Press START ROOM to fix these settings.`;
+}
 
 async function refreshMapSelect(selected) {
   cachedMaps = await window.gameApi.listMaps();
@@ -456,7 +481,10 @@ async function refreshMapSelect(selected) {
     || (previous === '__draft__' && draftMap)
     || cachedMaps.some((map) => map.id === previous);
   select.value = stillExists ? previous : '__none__';
+  updateSetupStatus();
 }
+
+$('mapSelect').addEventListener('change', updateSetupStatus);
 
 function currentMapData() {
   const selected = $('mapSelect').value;
