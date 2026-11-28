@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Police Chase</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="lobby">
+    <h1>POLICE CHASE</h1>
+    <p class="muted">Two players. One police, one criminal. Keep it simple.</p>
+
+    <div class="row">
+      <button id="createBtn">CREATE ROOM</button>
+      <button id="joinBtn">JOIN ROOM</button>
+    </div>
+
+    <section id="hostSetup" class="hidden">
+      <h2>Room settings - host only</h2>
+      <div class="row">
+        <label class="inline">Round duration (1-3600 seconds)
+          <input id="duration" type="number" min="1" max="3600" step="1" value="60" />
+        </label>
+      </div>
+      <div class="row">
+        <label class="inline">Ball size
+          <select id="ballSize">
+            <option value="small">Small</option>
+            <option value="medium" selected>Medium (default)</option>
+            <option value="large">Large</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <div id="customSizeRow" class="row compact hidden">
+          <label class="inline">Custom size
+            <input id="customSize" type="range" min="12" max="60" step="1" value="28" />
+          </label>
+          <span id="customSizeValue">28</span>
+          <canvas id="ballPreview" width="120" height="120"></canvas>
+        </div>
+      </div>
+      <div class="row">
+        <label class="inline">Danger map
+          <select id="mapSelect"></select>
+        </label>
+        <button id="openEditorBtn">MAP EDITOR</button>
+      </div>
+      <p class="muted">Barriers are danger zones, not walls: balls pass through them, but touching one loses the round.</p>
+    </section>
+
+    <section id="hostPanel" class="hidden">
+      <label>Invitation link</label>
+      <div class="row">
+        <input id="inviteLink" readonly />
+        <button id="copyBtn">COPY</button>
+      </div>
+      <p id="hostStatus" class="status">Starting server and tunnel...</p>
+    </section>
+
+    <section id="joinPanel" class="hidden">
+      <label>Paste invitation link</label>
+      <div class="row">
+        <input id="inviteInput" placeholder="policechase://join/?..." />
+        <button id="connectBtn">JOIN</button>
+      </div>
+      <p id="joinStatus" class="status"></p>
+    </section>
+
+    <section id="statsPanel">
+      <h2>Your statistics</h2>
+      <div id="stats"></div>
+      <div class="row small">
+        <button id="backupBtn">BACKUP</button>
+        <button id="restoreBtn">RESTORE</button>
+      </div>
+    </section>
+    <p id="error" class="error"></p>
+  </div>
+
+  <div id="game" class="hidden">
+    <canvas id="board"></canvas>
+    <div id="hud">
+      <span id="timer">60</span>
+      <span id="role">--</span>
+      <span id="letters"></span>
+      <span id="connection">Disconnected</span>
+      <span id="score"></span>
+    </div>
+    <div id="winner" class="hidden"></div>
+  </div>
+
+  <div id="letterModal" class="modal hidden">
+    <div class="modal-card narrow">
+      <h2 id="letterTitle">CHOOSE YOUR LETTER</h2>
+      <p id="letterMessage" class="muted">One letter identifies your ball. It stays with you when roles switch.</p>
+      <label>Single letter A-Z</label>
+      <input id="letterInput" maxlength="1" autocomplete="off" spellcheck="false" />
+      <p id="letterError" class="error"></p>
+      <div class="row small">
+        <button id="letterCancel">CANCEL</button>
+        <button id="letterOk">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mapEditor" class="modal hidden">
+    <div class="modal-card">
+      <h2>MAP EDITOR - DANGER BARRIERS</h2>
+      <p class="muted">Drag to draw freehand paths or rectangles. Barriers slow nothing: touching one loses the round.</p>
+      <div class="row small">
+        <button id="toolFreehand" class="tool active" data-tool="freehand">FREEHAND</button>
+        <button id="toolRect" class="tool" data-tool="rect">RECTANGLE</button>
+        <button id="toolSelect" class="tool" data-tool="select">SELECT</button>
+      </div>
+      <div class="row small">
+        <label class="inline">Thickness
+          <input id="thickness" type="range" min="1" max="50" step="1" value="6" />
+        </label>
+        <span id="thicknessValue">6</span>
+      </div>
+      <canvas id="editorCanvas" width="900" height="500"></canvas>
+      <div class="row small">
+        <button id="undoBtn">UNDO</button>
+        <button id="redoBtn">REDO</button>
+        <button id="deleteBarrierBtn">DELETE SELECTED</button>
+        <button id="clearMapBtn">CLEAR</button>
+      </div>
+      <div class="row small">
+        <input id="mapName" placeholder="Map name" />
+        <button id="saveMapBtn">SAVE MAP</button>
+      </div>
+      <div class="row small">
+        <select id="savedMaps"></select>
+        <button id="loadMapBtn">LOAD</button>
+        <button id="renameMapBtn">RENAME</button>
+        <button id="deleteMapBtn">DELETE MAP</button>
+      </div>
+      <p id="editorStatus" class="status"></p>
+      <div class="row small">
+        <button id="closeEditorBtn">USE THIS MAP</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
