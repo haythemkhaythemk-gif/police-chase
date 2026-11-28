@@ -13,6 +13,10 @@ const version = pkg.version;
 const tag = `v${version}`;
 const installerName = `Police Chase Setup ${version}.exe`;
 const installerPath = path.join(root, 'dist', installerName);
+const asarName = `app-${version}.asar`;
+const asarPath = path.join(root, 'dist', 'win-unpacked', 'resources', 'app.asar');
+const manifestName = 'update-manifest.json';
+const manifestPath = path.join(root, 'dist', manifestName);
 const token = (process.env.GITHUB_TOKEN || '')
   || (fs.existsSync(path.join(root, '.github-token'))
     ? fs.readFileSync(path.join(root, '.github-token'), 'utf8').trim()
@@ -22,9 +26,11 @@ if (!token) {
   console.error('No GitHub token. Set GITHUB_TOKEN or create .github-token in the project root.');
   process.exit(1);
 }
-if (!fs.existsSync(installerPath)) {
-  console.error(`Installer not found: ${installerPath}. Run "npm run dist" first.`);
-  process.exit(1);
+for (const file of [installerPath, asarPath, manifestPath]) {
+  if (!fs.existsSync(file)) {
+    console.error(`Missing ${file}. Run "npm run dist && npm run manifest" first.`);
+    process.exit(1);
+  }
 }
 
 const headers = {
@@ -49,10 +55,10 @@ async function request(url, options = {}, allowNotFound = false) {
 }
 
 // Streaming upload: fetch() is unreliable for 100+ MB bodies on Windows.
-function uploadAsset(releaseId) {
+function uploadAsset(releaseId, filePath, name) {
   return new Promise((resolve, reject) => {
     const url = new URL(
-      `https://uploads.github.com/repos/${owner}/${repo}/releases/${releaseId}/assets?name=${encodeURIComponent(installerName)}`,
+      `https://uploads.github.com/repos/${owner}/${repo}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
     );
     const request = https.request({
       protocol: url.protocol,
@@ -64,7 +70,7 @@ function uploadAsset(releaseId) {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/octet-stream',
-        'Content-Length': fs.statSync(installerPath).size,
+        'Content-Length': fs.statSync(filePath).size,
       },
     }, (response) => {
       let body = '';
@@ -78,7 +84,7 @@ function uploadAsset(releaseId) {
       });
     });
     request.on('error', reject);
-    fs.createReadStream(installerPath).pipe(request);
+    fs.createReadStream(filePath).pipe(request);
   });
 }
 
@@ -111,17 +117,26 @@ async function main() {
   // GitHub rewrites spaces in asset names to dots, so match on a normalized
   // name and replace any previous installer for this release.
   const normalized = installerName.replace(/\s+/g, '.');
+  const replaceNames = new Set([installerName, normalized, asarName, manifestName]);
   for (const asset of release.assets || []) {
-    if (asset.name === installerName || asset.name === normalized || /setup.*\.exe$/i.test(asset.name)) {
+    if (replaceNames.has(asset.name) || /setup.*\.exe$/i.test(asset.name)
+      || /^app-.*\.asar$/i.test(asset.name)) {
       await request(`https://api.github.com/repos/${owner}/${repo}/releases/assets/${asset.id}`, {
         method: 'DELETE',
       });
     }
   }
 
-  const uploaded = await uploadAsset(release.id);
+  for (const [filePath, name] of [
+    [installerPath, installerName],
+    [asarPath, asarName],
+    [manifestPath, manifestName],
+  ]) {
+    const uploaded = await uploadAsset(release.id, filePath, name);
+    console.log(`Uploaded ${uploaded.name || name} (${fs.statSync(filePath).size} bytes).`);
+  }
 
-  console.log(`Published ${version} (${uploaded.name}).`);
+  console.log(`Published ${version}.`);
   console.log(release.html_url);
 }
 
