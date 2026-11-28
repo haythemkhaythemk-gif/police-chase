@@ -1,6 +1,6 @@
 {
   "name": "police-chase",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Minimal two-player online Police vs Criminal desktop game",
   "author": "Police Chase",
   "main": "src/main.js",
@@ -8,17 +8,21 @@
     "start": "electron .",
     "test": "node test/server.test.js",
     "dist": "electron-builder --win nsis",
+    "manifest": "node scripts/build-manifest.js",
+    "icon": "node scripts/icon-from-image.js",
     "publish": "node scripts/publish.js",
-    "release": "npm run dist && npm run publish"
+    "release": "npm run dist && npm run manifest && npm run publish"
   },
   "build": {
     "appId": "com.policechase.desktop",
     "productName": "Police Chase",
+    "disableAsarIntegrity": true,
     "files": [
       "src/**/*",
       "assets/**/*",
       "node_modules/**/*",
       "!**/.github-token",
+      "!assets/icon-source.png",
       "!dist/**",
       "!test/**",
       "!scripts/**",
@@ -29,12 +33,19 @@
         "from": "bin/",
         "to": "bin/",
         "filter": "**/*"
+      },
+      {
+        "from": "assets/icon.ico",
+        "to": "icon.ico"
       }
     ],
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico"
     },
     "protocols": [
       {
@@ -43,7 +54,8 @@
       }
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "assets/icon.ico"
     }
   },
   "dependencies": {
