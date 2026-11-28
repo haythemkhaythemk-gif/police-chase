@@ -143,9 +143,10 @@ Set `PC_SKIP_UPDATE=1` to suppress the check (used by the updater after restart)
    next launch, downloading only changed files. Both developers use the exact
    same commands after merging changes into the shared repository.
 
-   If a release changes the EXE or its icon, run the build with
-   `--force-full` (or set `FORCE_FULL_UPDATE=1`) so clients use the full
-   installer instead of a partial file swap.
+   If a release changes the EXE, its icon, native dependencies or any file
+   outside `app.asar`, run the build with `--force-full` (or set
+   `FORCE_FULL_UPDATE=1`) so clients use the full installer instead of a partial
+   file swap. Release 1.0.4 is marked `forceFull` because the icon changed.
 
 ## Verified locally
 
