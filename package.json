@@ -1,0 +1,56 @@
+{
+  "name": "police-chase",
+  "version": "1.0.2",
+  "description": "Minimal two-player online Police vs Criminal desktop game",
+  "author": "Police Chase",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/server.test.js",
+    "dist": "electron-builder --win nsis",
+    "publish": "node scripts/publish.js",
+    "release": "npm run dist && npm run publish"
+  },
+  "build": {
+    "appId": "com.policechase.desktop",
+    "productName": "Police Chase",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "node_modules/**/*",
+      "!**/.github-token",
+      "!dist/**",
+      "!test/**",
+      "!scripts/**",
+      "!vendor/**"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/",
+        "to": "bin/",
+        "filter": "**/*"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "protocols": [
+      {
+        "name": "Police Chase Invitation",
+        "schemes": ["policechase"]
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}
