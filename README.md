@@ -95,17 +95,35 @@ the authoritative server: roles, handshake, third-player rejection, capture
 result, custom duration, fixed room settings, letter validation/uniqueness,
 barrier geometry and barrier elimination.
 
-The installer is produced at `dist\Police Chase Setup 1.0.3.exe`.
+The installer is produced at `dist\Police Chase Setup 1.0.4.exe`.
+
+## Visual identity
+
+The Windows application icon, installer icon, uninstaller icon, desktop shortcut
+and in-window icon all use `assets/icon.ico` (16/24/32/48/64/128/256 px, derived
+from the supplied cinematic badge artwork). `scripts/icon-from-image.js` converts
+a square PNG into the multi-size ICO; the setup/build step embeds it in the EXE.
 
 ## Automatic updates and publishing
 
 Shared repository: `https://github.com/haythemkhaythemk-gif/police-chase`
 
 Every time the game starts it checks the latest GitHub Release. If a newer
-version exists, it is downloaded, installed silently and the game restarts
-automatically. The installer is a normal per-user NSIS build, so no administrator
-rights are needed. Set `PC_SKIP_UPDATE=1` to suppress the check (used by the
-updater itself after restarting).
+version exists it is downloaded and applied automatically, then the game
+restarts. Two modes are supported:
+
+- **Partial (delta) update:** the release contains a manifest
+  (`update-manifest.json`) with SHA-256 hashes of the packaged app files. The
+  updater downloads only files whose hash differs from the installed copy — in
+  practice just `resources/app.asar` (a few hundred KB). Electron's runtime EXE,
+  DLLs and `cloudflared` are never re-downloaded. Files are hash-verified,
+  backed up, replaced after the app exits, and the game is relaunched.
+- **Full installer:** used only when the release requires it (for example when
+  the EXE/icon itself changed), the manifest is missing/invalid, the install
+  folder is read-only, or any partial step fails. The normal NSIS installer runs
+  silently; no administrator rights are needed for the default per-user install.
+
+Set `PC_SKIP_UPDATE=1` to suppress the check (used by the updater after restart).
 
 ### Publishing a new version (host or guest)
 
@@ -119,10 +137,15 @@ updater itself after restarting).
    npm run release
    ```
 
-   This builds the installer and uploads it to a new GitHub Release tagged
-   `v<version>`. To publish an already-built installer only, run `npm run publish`.
-   The other player's game picks it up on the next launch. Both developers use
-   the exact same commands after merging changes into the shared repository.
+   This builds the installer, generates the delta manifest (`npm run manifest`)
+   and uploads the installer, `app-<version>.asar` and the manifest to a new
+   GitHub Release tagged `v<version>`. The other player's game picks it up on the
+   next launch, downloading only changed files. Both developers use the exact
+   same commands after merging changes into the shared repository.
+
+   If a release changes the EXE or its icon, run the build with
+   `--force-full` (or set `FORCE_FULL_UPDATE=1`) so clients use the full
+   installer instead of a partial file swap.
 
 ## Verified locally
 
@@ -142,8 +165,11 @@ updater itself after restarting).
 - `src/geometry.js` — authoritative ball/barrier collision tests
 - `src/tunnel.js` — automatic cloudflared download and Quick Tunnel management
 - `src/storage.js` — SQLite statistics, saved maps and backup/restore
-- `src/updater.js` — startup update check, download, silent install and restart
+- `src/updater.js` — startup update check, delta file replacement, full-installer fallback
 - `src/release-config.js` — shared GitHub owner/repository for updates
-- `scripts/publish.js` — build-aware GitHub Release publisher
+- `scripts/publish.js` — GitHub Release publisher (installer + asar + manifest)
+- `scripts/build-manifest.js` — SHA-256 manifest for partial updates
+- `scripts/icon-from-image.js` — converts the supplied PNG artwork into `assets/icon.ico`
+- `assets/` — Windows icon files used by the EXE, installer and app window
 - `src/renderer/` — lobby, map editor, canvas game and WebSocket client
 - `test/server.test.js` — automated tests
