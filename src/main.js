@@ -20,6 +20,12 @@ function getBinaryDir() {
     : path.join(app.getAppPath(), 'bin');
 }
 
+function getIconPath() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.ico')
+    : path.join(app.getAppPath(), 'assets', 'icon.ico');
+}
+
 function send(channel, payload) {
   if (mainWindow && mainWindow.webContents) mainWindow.webContents.send(channel, payload);
 }
@@ -37,8 +43,9 @@ function createWindow() {
     minWidth: 900,
     minHeight: 620,
     fullscreen: true,
-    backgroundColor: '#000000',
+    backgroundColor: '#050a14',
     title: 'Police Chase',
+    icon: getIconPath(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -71,6 +78,8 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.setAsDefaultProtocolClient(SCHEME);
+// Keeps the Windows taskbar button associated with the installer's shortcut icon.
+if (app.setAppUserModelId) app.setAppUserModelId('com.policechase.desktop');
 
 app.whenReady().then(() => {
   const startupLink = process.argv.find((argument) => argument.startsWith(`${SCHEME}://`));
