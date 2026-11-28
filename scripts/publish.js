@@ -3,6 +3,7 @@
 // The token is read from GITHUB_TOKEN or from .github-token in the project root.
 const fs = require('node:fs');
 const path = require('node:path');
+const https = require('node:https');
 
 const { owner, repo } = require('../src/release-config');
 
@@ -47,6 +48,40 @@ async function request(url, options = {}, allowNotFound = false) {
   return data;
 }
 
+// Streaming upload: fetch() is unreliable for 100+ MB bodies on Windows.
+function uploadAsset(releaseId) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(
+      `https://uploads.github.com/repos/${owner}/${repo}/releases/${releaseId}/assets?name=${encodeURIComponent(installerName)}`,
+    );
+    const request = https.request({
+      protocol: url.protocol,
+      hostname: url.hostname,
+      path: `${url.pathname}${url.search}`,
+      method: 'POST',
+      headers: {
+        'User-Agent': 'police-chase-publisher',
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': fs.statSync(installerPath).size,
+      },
+    }, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => { body += chunk; });
+      response.on('end', () => {
+        let data;
+        try { data = JSON.parse(body); } catch { data = body; }
+        if (response.statusCode >= 200 && response.statusCode < 300) resolve(data);
+        else reject(new Error(`Asset upload failed: ${response.statusCode} ${String(body).slice(0, 300)}`));
+      });
+    });
+    request.on('error', reject);
+    fs.createReadStream(installerPath).pipe(request);
+  });
+}
+
 async function main() {
   const notes = process.argv.slice(2).join(' ').trim() || `Police Chase ${version}`;
   let release = await request(
@@ -73,22 +108,18 @@ async function main() {
     });
   }
 
+  // GitHub rewrites spaces in asset names to dots, so match on a normalized
+  // name and replace any previous installer for this release.
+  const normalized = installerName.replace(/\s+/g, '.');
   for (const asset of release.assets || []) {
-    if (asset.name === installerName) {
+    if (asset.name === installerName || asset.name === normalized || /setup.*\.exe$/i.test(asset.name)) {
       await request(`https://api.github.com/repos/${owner}/${repo}/releases/assets/${asset.id}`, {
         method: 'DELETE',
       });
     }
   }
 
-  const uploaded = await request(
-    `https://uploads.github.com/repos/${owner}/${repo}/releases/${release.id}/assets?name=${encodeURIComponent(installerName)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: fs.readFileSync(installerPath),
-    },
-  );
+  const uploaded = await uploadAsset(release.id);
 
   console.log(`Published ${version} (${uploaded.name}).`);
   console.log(release.html_url);
