@@ -7,8 +7,8 @@ const ctx = canvas.getContext('2d');
 
 // Two independent music tracks. The same track keeps playing while the player
 // moves between the menu, room setup and waiting screens.
-const menuMusic = new Audio('assets/audio/menu.mp3');
-const gameplayMusic = new Audio('assets/audio/gameplay.mp3');
+const menuMusic = new Audio('../../assets/audio/menu.mp3');
+const gameplayMusic = new Audio('../../assets/audio/gameplay.mp3');
 menuMusic.loop = true;
 gameplayMusic.loop = true;
 let musicMode = null;
@@ -17,16 +17,16 @@ let musicMode = null;
 // only that library's file; no collision entry can select a capture file and
 // no capture entry can select a collision file.
 const COLLISION_SOUNDS = Object.freeze([
-  { file: 'assets/audio/collision.mp3', start: 0.12, duration: 0.42, rate: 1 },
-  { file: 'assets/audio/collision.mp3', start: 0.58, duration: 0.38, rate: 1.08 },
-  { file: 'assets/audio/collision.mp3', start: 1.05, duration: 0.34, rate: 0.94 },
-  { file: 'assets/audio/collision.mp3', start: 1.55, duration: 0.36, rate: 1.14 },
+  { file: '../../assets/audio/collision.mp3', start: 0.12, duration: 0.42, rate: 1 },
+  { file: '../../assets/audio/collision.mp3', start: 0.58, duration: 0.38, rate: 1.08 },
+  { file: '../../assets/audio/collision.mp3', start: 1.05, duration: 0.34, rate: 0.94 },
+  { file: '../../assets/audio/collision.mp3', start: 1.55, duration: 0.36, rate: 1.14 },
 ]);
 const CAPTURE_SOUNDS = Object.freeze([
-  { file: 'assets/audio/capture.mp3', start: 0.52, duration: 0.85, rate: 1 },
-  { file: 'assets/audio/capture.mp3', start: 1.60, duration: 0.85, rate: 1.06 },
-  { file: 'assets/audio/capture.mp3', start: 2.70, duration: 0.85, rate: 0.94 },
-  { file: 'assets/audio/capture.mp3', start: 4.10, duration: 0.85, rate: 1.12 },
+  { file: '../../assets/audio/capture.mp3', start: 0.52, duration: 0.85, rate: 1 },
+  { file: '../../assets/audio/capture.mp3', start: 1.60, duration: 0.85, rate: 1.06 },
+  { file: '../../assets/audio/capture.mp3', start: 2.70, duration: 0.85, rate: 0.94 },
+  { file: '../../assets/audio/capture.mp3', start: 4.10, duration: 0.85, rate: 1.12 },
 ]);
 const lastSoundIndex = { collision: -1, capture: -1 };
 const activeEffects = new Set();
