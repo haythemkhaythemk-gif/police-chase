@@ -96,7 +96,7 @@ result, custom duration, fixed room settings, letter validation/uniqueness,
 barrier geometry and barrier elimination, background-image synchronization,
 independent sound selection and safe room leaving.
 
-The installer is produced at `dist\Police Chase Setup 1.0.6.exe`.
+The installer is produced at `dist\Police Chase Setup 1.0.7.exe`.
 
 ## Rooms, maps and audio
 
@@ -116,7 +116,9 @@ The installer is produced at `dist\Police Chase Setup 1.0.6.exe`.
   libraries, also in `assets/audio`. The server picks the variation index for
   each result so both players hear the same capture sound, and each library
   avoids immediate repetition independently. The three audio sliders (menu
-  music, gameplay music and effects) persist locally.
+  music, gameplay music and effects) persist locally. Audio URLs are resolved
+  from `document.baseURI` so they work from `src/renderer/index.html` and from
+  inside `app.asar`.
 
 ## Visual identity
 
@@ -168,7 +170,7 @@ Set `PC_SKIP_UPDATE=1` to suppress the check (used by the updater after restart)
    outside `app.asar`, run the build with `--force-full` (or set
    `FORCE_FULL_UPDATE=1`) so clients use the full installer instead of a partial
    file swap. Release 1.0.4 was marked `forceFull` because the icon changed;
-   releases 1.0.5 and 1.0.6 are partial updates (only `app.asar` is downloaded).
+   releases 1.0.5, 1.0.6 and 1.0.7 are partial updates (only `app.asar` is downloaded).
 
 ## Verified locally
 
