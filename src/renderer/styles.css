@@ -118,7 +118,9 @@ label { display: block; margin-bottom: 6px; color: #a9bad2; font-size: 12px; }
   height: 100%;
   display: block;
   background: #000;
-  cursor: crosshair;
+  /* The local ball is exactly under the pointer; hide the OS crosshair so it
+     does not cover the ball and its letter. */
+  cursor: none;
   box-shadow: inset 0 0 120px rgba(11, 28, 58, .55);
 }
 #hud {
