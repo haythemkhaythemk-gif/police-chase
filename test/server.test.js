@@ -9,6 +9,8 @@ const {
   normalizeBallRadius,
   normalizeMap,
   normalizeRoomConfig,
+  pickSoundIndex,
+  SOUND_VARIATIONS,
   ROUND_SECONDS,
 } = require('../src/settings');
 const { ballHitsBarrier } = require('../src/geometry');
@@ -116,6 +118,18 @@ async function main() {
   assert.equal(cleanedMap.barriers.length, 2);
   assert.equal(cleanedMap.barriers[0].type, 'rect');
   assert.equal(cleanedMap.barriers[1].points.length, 2);
+  const background = 'data:image/jpeg;base64,QUJD';
+  assert.equal(normalizeMap({ barriers: [], backgroundImage: background }).backgroundImage, background);
+  assert.equal(normalizeMap({ barriers: [], backgroundImage: 'https://example.test/a.jpg' }).backgroundImage, undefined);
+  for (const kind of Object.keys(SOUND_VARIATIONS)) {
+    let previous = -1;
+    for (let i = 0; i < 12; i += 1) {
+      const index = pickSoundIndex(kind, previous);
+      assert.ok(index >= 0 && index < SOUND_VARIATIONS[kind]);
+      if (SOUND_VARIATIONS[kind] > 1) assert.notEqual(index, previous);
+      previous = index;
+    }
+  }
   const defaults = normalizeRoomConfig();
   assert.equal(defaults.roundSeconds, 60);
   assert.equal(defaults.ballRadius, 0.028);
@@ -170,6 +184,8 @@ async function main() {
   const result = await waitFor(first.messages, (m) => m.type === 'result', 6000);
   assert.equal(result.winner, 'police');
   assert.ok(result.matchId);
+  assert.equal(result.sound.kind, 'capture');
+  assert.ok(result.sound.index >= 0 && result.sound.index < SOUND_VARIATIONS.capture);
 
   // Roles alternate deterministically in the next round.
   const nextRound = await waitFor(first.messages, (m) => m.type === 'round_start' && m.round === 2, 6000);
@@ -194,6 +210,7 @@ async function main() {
   await waitFor(shortB.messages, (m) => m.type === 'notice');
   const timeoutResult = await waitFor(shortA.messages, (m) => m.type === 'result', 4000);
   assert.equal(timeoutResult.winner, 'criminal');
+  assert.equal(timeoutResult.sound, null);
   closeServer(shortServer, [shortA, shortB]);
 
   // New: combined session - letters, custom ball radius, map synchronization,
@@ -202,7 +219,7 @@ async function main() {
   const sessionConfig = normalizeRoomConfig({
     roundSeconds: 10,
     ballRadius: 0.04,
-    map: { barriers: [barrier] },
+    map: { barriers: [barrier], backgroundImage: background },
     aspect: 1100 / 760,
   });
   const sessionServer = await createGameServer({
@@ -217,6 +234,7 @@ async function main() {
   const welcomeP2 = await waitFor(p2.messages, (m) => m.type === 'welcome');
   assert.equal(welcomeP1.config.ballRadius, 0.04);
   assert.deepEqual(welcomeP2.config.map.barriers, [barrier]);
+  assert.equal(welcomeP2.config.map.backgroundImage, background);
 
   send(p1, { type: 'letter', letter: '12' });
   await waitFor(p1.messages, (m) => m.type === 'letter_error');
@@ -245,6 +263,7 @@ async function main() {
   assert.equal(barrierResult.reason, 'barrier');
   assert.equal(barrierResult.loserId, 'q2');
   assert.equal(barrierResult.winner, welcomeP1.role);
+  assert.equal(barrierResult.sound.kind, 'collision');
 
   // Letters stay with their player identity when roles switch.
   const nextSessionRound = await waitFor(p1.messages, (m) => m.type === 'round_start' && m.round === 2, 6000);
@@ -252,6 +271,22 @@ async function main() {
   const letterState = await waitFor(p1.messages, (m) => m.type === 'state' && m.round === 2 && m.letters.q1 === 'A');
   assert.equal(letterState.letters.q2, 'B');
   closeServer(sessionServer, [p1, p2]);
+
+  // RETURN TO MENU must not cancel the round for the player who stays.
+  const leaveServer = await createGameServer({
+    roomId: 'gggggggggggg',
+    key: 'hhhhhhhhhhhhhhhhhhhhhhhh',
+    config: normalizeRoomConfig({ roundSeconds: 30, map: { barriers: [] } }),
+  });
+  const leaveBase = `ws://127.0.0.1:${leaveServer.port}/ws?room=gggggggggggg&key=hhhhhhhhhhhhhhhhhhhhhhhh`;
+  const l1 = await connect(`${leaveBase}&player=l1`);
+  const l2 = await connect(`${leaveBase}&player=l2`);
+  await waitFor(l1.messages, (m) => m.type === 'round_start');
+  send(l2, { type: 'leave' });
+  await waitFor(l1.messages, (m) => m.type === 'status' && m.total === 1);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.ok(!l1.messages.some((m) => m.type === 'result'), 'leaving must not interrupt the remaining player');
+  closeServer(leaveServer, [l1, l2]);
 
   console.log('All server tests passed.');
 }
