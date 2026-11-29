@@ -1,6 +1,6 @@
 {
   "name": "police-chase",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Minimal two-player online Police vs Criminal desktop game",
   "author": "Police Chase",
   "main": "src/main.js",
