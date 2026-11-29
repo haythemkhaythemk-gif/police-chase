@@ -46,7 +46,15 @@
         </label>
         <button id="openEditorBtn">MAP EDITOR</button>
       </div>
-      <p class="muted">Barriers are danger zones, not walls: balls pass through them, but touching one loses the round.</p>
+      <div class="row">
+        <label class="inline">Custom map background (PNG/JPG)
+          <input id="backgroundFile" type="file" accept="image/png,image/jpeg,image/jpg" />
+        </label>
+        <button id="removeBackgroundBtn" class="hidden">REMOVE BACKGROUND</button>
+      </div>
+      <img id="backgroundPreview" class="background-preview hidden" alt="Selected map background" />
+      <p id="backgroundStatus" class="status"></p>
+      <p class="muted">Barriers are danger zones, not walls: balls pass through them, but touching one loses the round. The image is visual only.</p>
       <p id="setupStatus" class="status"></p>
       <div class="row small">
         <button id="startRoomBtn">START ROOM WITH THESE SETTINGS</button>
@@ -71,6 +79,22 @@
       <p id="joinStatus" class="status"></p>
     </section>
 
+    <section id="audioPanel">
+      <h2>Audio</h2>
+      <label class="volume-row">Menu / waiting music
+        <input id="menuVolume" type="range" min="0" max="100" step="1" value="60" />
+        <span id="menuVolumeValue">60%</span>
+      </label>
+      <label class="volume-row">Gameplay music
+        <input id="gameVolume" type="range" min="0" max="100" step="1" value="70" />
+        <span id="gameVolumeValue">70%</span>
+      </label>
+      <label class="volume-row">Game sound effects
+        <input id="sfxVolume" type="range" min="0" max="100" step="1" value="85" />
+        <span id="sfxVolumeValue">85%</span>
+      </label>
+    </section>
+
     <section id="statsPanel">
       <h2>Your statistics</h2>
       <div id="stats"></div>
@@ -91,6 +115,7 @@
       <span id="connection">Disconnected</span>
       <span id="score"></span>
     </div>
+    <button id="leaveBtn" class="leave-button">RETURN TO MENU</button>
     <div id="winner" class="hidden"></div>
   </div>
 
@@ -124,6 +149,13 @@
         <span id="thicknessValue">6</span>
       </div>
       <canvas id="editorCanvas" width="900" height="500"></canvas>
+      <div class="row small">
+        <label class="inline">Background image (PNG/JPG)
+          <input id="editorBackgroundFile" type="file" accept="image/png,image/jpeg,image/jpg" />
+        </label>
+        <button id="removeEditorBackgroundBtn" class="hidden">REMOVE BACKGROUND</button>
+        <img id="editorBackgroundPreview" class="editor-background-preview hidden" alt="Map background preview" />
+      </div>
       <div class="row small">
         <button id="undoBtn">UNDO</button>
         <button id="redoBtn">REDO</button>
