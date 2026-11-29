@@ -93,9 +93,30 @@ npm run dist
 `npm test` verifies link parsing, SQLite persistence (including saved maps) and
 the authoritative server: roles, handshake, third-player rejection, capture
 result, custom duration, fixed room settings, letter validation/uniqueness,
-barrier geometry and barrier elimination.
+barrier geometry and barrier elimination, background-image synchronization,
+independent sound selection and safe room leaving.
 
-The installer is produced at `dist\Police Chase Setup 1.0.5.exe`.
+The installer is produced at `dist\Police Chase Setup 1.0.6.exe`.
+
+## Rooms, maps and audio
+
+- **RETURN TO MENU** is available during a match for both roles. It politely
+  tells the server that the player left, so the remaining player keeps playing;
+  the game application itself stays open and the player can create or join a
+  new room.
+- The host can attach a PNG/JPG map background in room settings or the map
+  editor. It is resized and compressed in the renderer, sent as part of the
+  immutable room configuration and drawn with contained proportions on both
+  screens. It is purely visual: barriers, geometry and collisions are unchanged.
+  Saved maps keep their background in the same SQLite database.
+- Two looping music tracks are packaged in `assets/audio`: one for the menu,
+  room setup and waiting, and a different one for gameplay. Switching never
+  overlaps the tracks.
+- Collision and capture effects use two fully separate four-variation
+  libraries, also in `assets/audio`. The server picks the variation index for
+  each result so both players hear the same capture sound, and each library
+  avoids immediate repetition independently. The three audio sliders (menu
+  music, gameplay music and effects) persist locally.
 
 ## Visual identity
 
@@ -147,7 +168,7 @@ Set `PC_SKIP_UPDATE=1` to suppress the check (used by the updater after restart)
    outside `app.asar`, run the build with `--force-full` (or set
    `FORCE_FULL_UPDATE=1`) so clients use the full installer instead of a partial
    file swap. Release 1.0.4 was marked `forceFull` because the icon changed;
-   release 1.0.5 is a partial update (only `app.asar` is downloaded).
+   releases 1.0.5 and 1.0.6 are partial updates (only `app.asar` is downloaded).
 
 ## Verified locally
 
