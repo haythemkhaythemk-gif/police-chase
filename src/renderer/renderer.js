@@ -5,10 +5,16 @@ const gameScreen = $('game');
 const canvas = $('board');
 const ctx = canvas.getContext('2d');
 
+// index.html lives in src/renderer, while the audio files are packaged in the
+// project-root assets folder. Resolve from the document URL so it works both
+// from source and from inside app.asar.
+const AUDIO_BASE = new URL('../../assets/audio/', document.baseURI).href;
+const audioUrl = (name) => `${AUDIO_BASE}${name}`;
+
 // Two independent music tracks. The same track keeps playing while the player
 // moves between the menu, room setup and waiting screens.
-const menuMusic = new Audio('assets/audio/menu.mp3');
-const gameplayMusic = new Audio('assets/audio/gameplay.mp3');
+const menuMusic = new Audio(audioUrl('menu.mp3'));
+const gameplayMusic = new Audio(audioUrl('gameplay.mp3'));
 menuMusic.loop = true;
 gameplayMusic.loop = true;
 let musicMode = null;
@@ -17,16 +23,16 @@ let musicMode = null;
 // only that library's file; no collision entry can select a capture file and
 // no capture entry can select a collision file.
 const COLLISION_SOUNDS = Object.freeze([
-  { file: 'assets/audio/collision.mp3', start: 0.12, duration: 0.42, rate: 1 },
-  { file: 'assets/audio/collision.mp3', start: 0.58, duration: 0.38, rate: 1.08 },
-  { file: 'assets/audio/collision.mp3', start: 1.05, duration: 0.34, rate: 0.94 },
-  { file: 'assets/audio/collision.mp3', start: 1.55, duration: 0.36, rate: 1.14 },
+  { file: audioUrl('collision.mp3'), start: 0.12, duration: 0.42, rate: 1 },
+  { file: audioUrl('collision.mp3'), start: 0.58, duration: 0.38, rate: 1.08 },
+  { file: audioUrl('collision.mp3'), start: 1.05, duration: 0.34, rate: 0.94 },
+  { file: audioUrl('collision.mp3'), start: 1.55, duration: 0.36, rate: 1.14 },
 ]);
 const CAPTURE_SOUNDS = Object.freeze([
-  { file: 'assets/audio/capture.mp3', start: 0.52, duration: 0.85, rate: 1 },
-  { file: 'assets/audio/capture.mp3', start: 1.60, duration: 0.85, rate: 1.06 },
-  { file: 'assets/audio/capture.mp3', start: 2.70, duration: 0.85, rate: 0.94 },
-  { file: 'assets/audio/capture.mp3', start: 4.10, duration: 0.85, rate: 1.12 },
+  { file: audioUrl('capture.mp3'), start: 0.52, duration: 0.85, rate: 1 },
+  { file: audioUrl('capture.mp3'), start: 1.60, duration: 0.85, rate: 1.06 },
+  { file: audioUrl('capture.mp3'), start: 2.70, duration: 0.85, rate: 0.94 },
+  { file: audioUrl('capture.mp3'), start: 4.10, duration: 0.85, rate: 1.12 },
 ]);
 const lastSoundIndex = { collision: -1, capture: -1 };
 const activeEffects = new Set();
@@ -164,6 +170,7 @@ for (const key of ['menuVolume', 'gameVolume', 'sfxVolume']) {
 function startMusic(audio) {
   const promise = audio.play();
   if (promise && promise.catch) promise.catch(() => {});
+  return promise;
 }
 
 function setMusicMode(mode) {
@@ -175,12 +182,22 @@ function setMusicMode(mode) {
   startMusic(next);
 }
 
-// Chromium requires a user gesture before audio can start. The first click or
-// key press simply resumes whichever track the current screen requires.
-function unlockMusic() {
-  if (musicMode) startMusic(musicMode === 'game' ? gameplayMusic : menuMusic);
+// Chromium requires a user gesture before audio can start. Keep these
+// listeners until playback actually succeeds; a failed first attempt must not
+// leave the game silent forever.
+function removeUnlockListeners() {
   document.removeEventListener('pointerdown', unlockMusic);
   document.removeEventListener('keydown', unlockMusic);
+}
+function unlockMusic() {
+  if (!musicMode) return;
+  const audio = musicMode === 'game' ? gameplayMusic : menuMusic;
+  const promise = audio.play();
+  if (!promise || !promise.then) {
+    removeUnlockListeners();
+    return;
+  }
+  promise.then(removeUnlockListeners).catch(() => {});
 }
 document.addEventListener('pointerdown', unlockMusic);
 document.addEventListener('keydown', unlockMusic);
@@ -201,9 +218,14 @@ function playSoundEffect(category, forcedIndex) {
   lastSoundIndex[category] = index;
   const variation = library[index];
   const audio = new Audio(variation.file);
+  audio.preload = 'auto';
   audio.volume = storedVolume(VOLUME_KEYS.sfx, 85) / 100;
   audio.playbackRate = variation.rate;
-  audio.currentTime = variation.start;
+  const seekToVariation = () => {
+    try { audio.currentTime = variation.start; } catch { /* metadata not ready yet */ }
+  };
+  seekToVariation();
+  audio.addEventListener('loadedmetadata', seekToVariation, { once: true });
   activeEffects.add(audio);
   let finished = false;
   const finish = () => {
@@ -213,6 +235,7 @@ function playSoundEffect(category, forcedIndex) {
     try { audio.pause(); audio.src = ''; } catch { /* ignore */ }
   };
   audio.addEventListener('ended', finish);
+  audio.addEventListener('error', finish);
   setTimeout(finish, (variation.duration / variation.rate) * 1000 + 120);
   const promise = audio.play();
   if (promise && promise.catch) promise.catch(finish);
