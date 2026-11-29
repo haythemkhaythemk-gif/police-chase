@@ -5,6 +5,33 @@ const gameScreen = $('game');
 const canvas = $('board');
 const ctx = canvas.getContext('2d');
 
+// Two independent music tracks. The same track keeps playing while the player
+// moves between the menu, room setup and waiting screens.
+const menuMusic = new Audio('assets/audio/menu.mp3');
+const gameplayMusic = new Audio('assets/audio/gameplay.mp3');
+menuMusic.loop = true;
+gameplayMusic.loop = true;
+let musicMode = null;
+
+// Two completely separate effect libraries. Every entry in a library uses
+// only that library's file; no collision entry can select a capture file and
+// no capture entry can select a collision file.
+const COLLISION_SOUNDS = Object.freeze([
+  { file: 'assets/audio/collision.mp3', start: 0.12, duration: 0.42, rate: 1 },
+  { file: 'assets/audio/collision.mp3', start: 0.58, duration: 0.38, rate: 1.08 },
+  { file: 'assets/audio/collision.mp3', start: 1.05, duration: 0.34, rate: 0.94 },
+  { file: 'assets/audio/collision.mp3', start: 1.55, duration: 0.36, rate: 1.14 },
+]);
+const CAPTURE_SOUNDS = Object.freeze([
+  { file: 'assets/audio/capture.mp3', start: 0.52, duration: 0.85, rate: 1 },
+  { file: 'assets/audio/capture.mp3', start: 1.60, duration: 0.85, rate: 1.06 },
+  { file: 'assets/audio/capture.mp3', start: 2.70, duration: 0.85, rate: 0.94 },
+  { file: 'assets/audio/capture.mp3', start: 4.10, duration: 0.85, rate: 1.12 },
+]);
+const lastSoundIndex = { collision: -1, capture: -1 };
+const activeEffects = new Set();
+let lastEffectKey = null;
+
 let playerId = null;
 let stats = null;
 let socket = null;
@@ -34,6 +61,9 @@ let letters = {};
 let desiredLetter = null;
 let cachedMaps = [];
 let draftMap = null;
+let selectedBackground = null;
+let backgroundImageElement = null;
+let editorBackgroundImageElement = null;
 
 // Map editor state.
 const editorCanvas = $('editorCanvas');
@@ -55,6 +85,9 @@ function applyConfig(config) {
     map: config.map || { barriers: [] },
     aspect: config.aspect || roomConfig.aspect,
   };
+  // The server distributes the host's visual background with the room config,
+  // so the guest never has to choose a file.
+  loadBackgroundImage(roomConfig.map && roomConfig.map.backgroundImage);
   timeLeft = roomConfig.roundSeconds;
   $('timer').textContent = String(roomConfig.roundSeconds);
 }
@@ -88,6 +121,111 @@ function setScreen(screen) {
   lobby.classList.toggle('hidden', screen !== 'lobby');
   gameScreen.classList.toggle('hidden', screen !== 'game');
   if (screen === 'game') resizeCanvas();
+}
+
+// ---------------------------------------------------------------------------
+// Audio: two looping music tracks and two independent effect libraries.
+// ---------------------------------------------------------------------------
+const VOLUME_KEYS = {
+  menu: 'pc.menuVolume',
+  game: 'pc.gameVolume',
+  sfx: 'pc.sfxVolume',
+};
+
+function storedVolume(key, fallback) {
+  const raw = localStorage.getItem(key);
+  const value = Number(raw);
+  return raw === null || !Number.isFinite(value) ? fallback : Math.min(100, Math.max(0, value));
+}
+
+function applyVolumes() {
+  const menu = storedVolume(VOLUME_KEYS.menu, 60);
+  const game = storedVolume(VOLUME_KEYS.game, 70);
+  const sfx = storedVolume(VOLUME_KEYS.sfx, 85);
+  menuMusic.volume = menu / 100;
+  gameplayMusic.volume = game / 100;
+  for (const effect of activeEffects) effect.volume = sfx / 100;
+  $('menuVolume').value = String(menu);
+  $('gameVolume').value = String(game);
+  $('sfxVolume').value = String(sfx);
+  $('menuVolumeValue').textContent = `${menu}%`;
+  $('gameVolumeValue').textContent = `${game}%`;
+  $('sfxVolumeValue').textContent = `${sfx}%`;
+}
+
+for (const key of ['menuVolume', 'gameVolume', 'sfxVolume']) {
+  $(key).addEventListener('input', () => {
+    const storageKey = VOLUME_KEYS[key === 'menuVolume' ? 'menu' : key === 'gameVolume' ? 'game' : 'sfx'];
+    localStorage.setItem(storageKey, $(key).value);
+    applyVolumes();
+  });
+}
+
+function startMusic(audio) {
+  const promise = audio.play();
+  if (promise && promise.catch) promise.catch(() => {});
+}
+
+function setMusicMode(mode) {
+  const next = mode === 'game' ? gameplayMusic : menuMusic;
+  const previous = musicMode === 'game' ? gameplayMusic : menuMusic;
+  // Keep the current position when switching back; only pause the other track.
+  if (musicMode !== null && previous !== next) previous.pause();
+  musicMode = mode;
+  startMusic(next);
+}
+
+// Chromium requires a user gesture before audio can start. The first click or
+// key press simply resumes whichever track the current screen requires.
+function unlockMusic() {
+  if (musicMode) startMusic(musicMode === 'game' ? gameplayMusic : menuMusic);
+  document.removeEventListener('pointerdown', unlockMusic);
+  document.removeEventListener('keydown', unlockMusic);
+}
+document.addEventListener('pointerdown', unlockMusic);
+document.addEventListener('keydown', unlockMusic);
+
+function pickVariationIndex(library, category, forcedIndex) {
+  if (library.length === 0) return -1;
+  if (library.length === 1) return 0;
+  if (Number.isInteger(forcedIndex) && forcedIndex >= 0 && forcedIndex < library.length) return forcedIndex;
+  let index = lastSoundIndex[category];
+  while (index === lastSoundIndex[category]) index = Math.floor(Math.random() * library.length);
+  return index;
+}
+
+function playSoundEffect(category, forcedIndex) {
+  const library = category === 'collision' ? COLLISION_SOUNDS : CAPTURE_SOUNDS;
+  const index = pickVariationIndex(library, category, forcedIndex);
+  if (index < 0) return;
+  lastSoundIndex[category] = index;
+  const variation = library[index];
+  const audio = new Audio(variation.file);
+  audio.volume = storedVolume(VOLUME_KEYS.sfx, 85) / 100;
+  audio.playbackRate = variation.rate;
+  audio.currentTime = variation.start;
+  activeEffects.add(audio);
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    activeEffects.delete(audio);
+    try { audio.pause(); audio.src = ''; } catch { /* ignore */ }
+  };
+  audio.addEventListener('ended', finish);
+  setTimeout(finish, (variation.duration / variation.rate) * 1000 + 120);
+  const promise = audio.play();
+  if (promise && promise.catch) promise.catch(finish);
+}
+
+function playResultSound(message) {
+  const key = `${message.matchId || ''}:${message.reason || ''}:${message.loserId || ''}`;
+  // One result message is one sound event, even though both clients receive it.
+  if (lastEffectKey === key) return;
+  lastEffectKey = key;
+  const kind = message.sound && message.sound.kind;
+  if (kind !== 'collision' && kind !== 'capture') return;
+  playSoundEffect(kind, message.sound.index);
 }
 
 function resizeCanvas() {
@@ -181,7 +319,7 @@ async function createRoomWithSettings() {
   const settings = {
     roundSeconds,
     ballRadius: radiusFromControls(),
-    map: currentMapData(),
+    map: roomMapData(),
     aspect: canvas.width / canvas.height,
   };
   manualDisconnect = false;
@@ -314,7 +452,46 @@ async function openSocket(url) {
   };
 }
 
+function leaveRoom() {
+  const leaving = socket;
+  manualDisconnect = true;
+  clearTimeout(reconnectTimer);
+  if (leaving) {
+    leaving.onclose = null;
+    if (leaving.readyState === WebSocket.OPEN) {
+      // The server marks this player as deliberately gone instead of ending
+      // the round for the person who remains in the room.
+      leaving.send(JSON.stringify({ type: 'leave' }));
+      setTimeout(() => { try { leaving.close(); } catch { /* ignore */ } }, 20);
+    } else {
+      try { leaving.close(); } catch { /* ignore */ }
+    }
+  }
+  socket = null;
+  baseSocketUrl = null;
+  running = false;
+  localPosition = null;
+  authoritative = new Map();
+  roles = {};
+  letters = {};
+  myRole = null;
+  matchId = null;
+  lastEffectKey = null;
+  $('winner').classList.add('hidden');
+  $('connection').textContent = 'Disconnected';
+  $('hostStatus').textContent = '';
+  $('joinStatus').textContent = '';
+  setMusicMode('menu');
+  setScreen('lobby');
+  showError('');
+}
+
+$('leaveBtn').addEventListener('click', leaveRoom);
+
 function handleMessage(message) {
+  // Messages already queued when RETURN TO MENU closes the socket must not
+  // put the app back into game state.
+  if (!socket) return;
   switch (message.type) {
     case 'welcome':
       playerId = message.playerId;
@@ -355,7 +532,9 @@ function handleMessage(message) {
       break;
     case 'round_start':
       setScreen('game');
+      setMusicMode('game');
       localPosition = null;
+      lastEffectKey = null;
       roles = message.roles || {};
       myRole = roles[playerId] || myRole;
       $('role').textContent = myRole === 'police' ? 'POLICE (blue)' : 'CRIMINAL (red)';
@@ -370,7 +549,10 @@ function handleMessage(message) {
       if (message.ballRadius) roomConfig.ballRadius = message.ballRadius;
       letters = message.letters || letters;
       renderLetters();
-      roles = { ...roles };
+      // Rebuild from the authoritative list so a player who leaves is not
+      // drawn as a stale ball on the remaining player's screen.
+      roles = {};
+      authoritative = new Map();
       for (const player of message.players) {
         roles[player.id] = player.role;
         authoritative.set(player.id, { x: player.x, y: player.y });
@@ -387,6 +569,8 @@ function handleMessage(message) {
       }
       break;
     case 'result': {
+      playResultSound(message);
+      setMusicMode('menu');
       const myCurrentRole = (message.roles && message.roles[playerId]) || myRole;
       $('winner').textContent =
         (message.winner === myCurrentRole ? 'YOU WIN' : 'YOU LOSE') +
@@ -446,6 +630,159 @@ function drawBallPreview() {
   drawBall(previewCtx, preview.width / 2, preview.height / 2, radiusPx, '#1565ff', desiredLetter);
 }
 
+function loadBackgroundImage(dataUrl) {
+  if (!dataUrl) {
+    backgroundImageElement = null;
+    return;
+  }
+  const image = new Image();
+  image.onload = () => { backgroundImageElement = image; };
+  image.onerror = () => { backgroundImageElement = null; };
+  image.src = dataUrl;
+}
+
+function loadEditorBackgroundImage(dataUrl) {
+  if (!dataUrl) {
+    editorBackgroundImageElement = null;
+    return;
+  }
+  const image = new Image();
+  image.onload = () => { editorBackgroundImageElement = image; };
+  image.onerror = () => { editorBackgroundImageElement = null; };
+  image.src = dataUrl;
+}
+
+function drawBackgroundImage(target, image, width, height) {
+  target.fillStyle = '#000';
+  target.fillRect(0, 0, width, height);
+  if (!image || !image.complete || !image.naturalWidth) return;
+  // Contain: keep the image proportions and letterbox any extra space.
+  const imageRatio = image.naturalWidth / image.naturalHeight;
+  const boardRatio = width / height;
+  let drawWidth = width;
+  let drawHeight = height;
+  if (imageRatio > boardRatio) drawHeight = width / imageRatio;
+  else drawWidth = height * imageRatio;
+  target.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+}
+
+async function compressBackgroundFile(file) {
+  if (!file || !/^image\/(png|jpeg)$/.test(file.type)) {
+    throw new Error('Choose a PNG or JPG image.');
+  }
+  const bitmap = await createImageBitmap(file);
+  const sourceWidth = bitmap.width;
+  const sourceHeight = bitmap.height;
+  let scale = Math.min(1, 1600 / sourceWidth, 900 / sourceHeight);
+  let dataUrl = '';
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sourceWidth * scale));
+    c.height = Math.max(1, Math.round(sourceHeight * scale));
+    const cctx = c.getContext('2d');
+    cctx.fillStyle = '#000';
+    cctx.fillRect(0, 0, c.width, c.height);
+    cctx.drawImage(bitmap, 0, 0, c.width, c.height);
+    const quality = 0.82 - attempt * 0.1;
+    dataUrl = c.toDataURL('image/jpeg', quality);
+    if (dataUrl.length <= 700000) break;
+    scale *= 0.8;
+  }
+  bitmap.close();
+  if (dataUrl.length > 700000) throw new Error('The image is still too large after compression.');
+  return dataUrl;
+}
+
+function updateBackgroundPreview() {
+  const preview = $('backgroundPreview');
+  const remove = $('removeBackgroundBtn');
+  const status = $('backgroundStatus');
+  if (selectedBackground) {
+    preview.src = selectedBackground;
+    preview.classList.remove('hidden');
+    remove.classList.remove('hidden');
+    status.textContent = 'Custom background selected. It is shared with the other player.';
+  } else {
+    preview.removeAttribute('src');
+    preview.classList.add('hidden');
+    remove.classList.add('hidden');
+    status.textContent = '';
+  }
+}
+
+function updateEditorBackgroundPreview() {
+  const preview = $('editorBackgroundPreview');
+  const remove = $('removeEditorBackgroundBtn');
+  if (editorMap.backgroundImage) {
+    preview.src = editorMap.backgroundImage;
+    preview.classList.remove('hidden');
+    remove.classList.remove('hidden');
+  } else {
+    preview.removeAttribute('src');
+    preview.classList.add('hidden');
+    remove.classList.add('hidden');
+  }
+  loadEditorBackgroundImage(editorMap.backgroundImage);
+}
+
+function selectBackgroundFromMap() {
+  const data = currentMapData();
+  selectedBackground = data.backgroundImage || null;
+  loadBackgroundImage(selectedBackground);
+  updateBackgroundPreview();
+}
+
+function roomMapData() {
+  const data = currentMapData();
+  if (selectedBackground) data.backgroundImage = selectedBackground;
+  else delete data.backgroundImage;
+  return data;
+}
+
+$('backgroundFile').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    selectedBackground = await compressBackgroundFile(file);
+    showError('');
+    loadBackgroundImage(selectedBackground);
+    updateBackgroundPreview();
+    updateSetupStatus();
+    if ($('mapSelect').value === '__draft__' && draftMap) {
+      draftMap.backgroundImage = selectedBackground;
+    }
+  } catch (error) {
+    showError(`Could not use that image: ${error.message || error}`);
+    event.target.value = '';
+  }
+});
+
+$('removeBackgroundBtn').addEventListener('click', () => {
+  selectedBackground = null;
+  loadBackgroundImage(null);
+  updateBackgroundPreview();
+  if ($('mapSelect').value === '__draft__' && draftMap) delete draftMap.backgroundImage;
+});
+
+$('editorBackgroundFile').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    editorMap.backgroundImage = await compressBackgroundFile(file);
+    updateEditorBackgroundPreview();
+    drawEditor();
+  } catch (error) {
+    $('editorStatus').textContent = `Could not use that image: ${error.message || error}`;
+    event.target.value = '';
+  }
+});
+
+$('removeEditorBackgroundBtn').addEventListener('click', () => {
+  delete editorMap.backgroundImage;
+  updateEditorBackgroundPreview();
+  drawEditor();
+});
+
 function updateSizeControls() {
   const custom = $('ballSize').value === 'custom';
   $('customSizeRow').classList.toggle('hidden', !custom);
@@ -487,7 +824,10 @@ async function refreshMapSelect(selected) {
   updateSetupStatus();
 }
 
-$('mapSelect').addEventListener('change', updateSetupStatus);
+$('mapSelect').addEventListener('change', () => {
+  selectBackgroundFromMap();
+  updateSetupStatus();
+});
 
 function currentMapData() {
   const selected = $('mapSelect').value;
@@ -541,8 +881,7 @@ function editorPoint(event) {
 }
 
 function drawEditor() {
-  editorCtx.fillStyle = '#050505';
-  editorCtx.fillRect(0, 0, editorCanvas.width, editorCanvas.height);
+  drawBackgroundImage(editorCtx, editorBackgroundImageElement, editorCanvas.width, editorCanvas.height);
   const barriers = drawingBarrier
     ? [...editorMap.barriers, drawingBarrier]
     : editorMap.barriers;
@@ -682,8 +1021,8 @@ $('clearMapBtn').addEventListener('click', () => {
 });
 
 $('openEditorBtn').addEventListener('click', async () => {
-  const data = currentMapData();
-  editorMap = clone({ barriers: data.barriers || [] });
+  const data = roomMapData();
+  editorMap = clone({ barriers: data.barriers || [], backgroundImage: data.backgroundImage || null });
   editorUndo = [];
   editorRedo = [];
   editorSelection = -1;
@@ -692,6 +1031,7 @@ $('openEditorBtn').addEventListener('click', async () => {
   $('mapName').value = saved ? saved.name : '';
   await refreshSavedMapList();
   setEditorTool('freehand');
+  updateEditorBackgroundPreview();
   $('mapEditor').classList.remove('hidden');
   drawEditor();
   $('editorStatus').textContent = editorMap.barriers.length
@@ -709,6 +1049,7 @@ $('saveMapBtn').addEventListener('click', async () => {
   await refreshMapSelect(id);
   await refreshSavedMapList(id);
   $('mapSelect').value = id;
+  selectBackgroundFromMap();
   $('editorStatus').textContent = `Saved "${name}".`;
 });
 
@@ -720,9 +1061,13 @@ $('loadMapBtn').addEventListener('click', () => {
     return;
   }
   pushEditorUndo();
-  editorMap = clone({ barriers: (map.data && map.data.barriers) || [] });
+  editorMap = clone({
+    barriers: (map.data && map.data.barriers) || [],
+    backgroundImage: (map.data && map.data.backgroundImage) || null,
+  });
   editorSelection = -1;
   $('mapName').value = map.name;
+  updateEditorBackgroundPreview();
   drawEditor();
   $('editorStatus').textContent = `Loaded "${map.name}".`;
 });
@@ -737,6 +1082,7 @@ $('renameMapBtn').addEventListener('click', async () => {
   const renamed = await window.gameApi.renameMap(id, name);
   await refreshMapSelect();
   await refreshSavedMapList(id);
+  selectBackgroundFromMap();
   $('editorStatus').textContent = renamed ? 'Map renamed.' : 'Could not rename map.';
 });
 
@@ -747,7 +1093,10 @@ $('deleteMapBtn').addEventListener('click', async () => {
     return;
   }
   await window.gameApi.deleteMap(id);
-  if ($('mapSelect').value === id) await refreshMapSelect();
+  if ($('mapSelect').value === id) {
+    await refreshMapSelect();
+    selectBackgroundFromMap();
+  }
   await refreshSavedMapList();
   $('editorStatus').textContent = 'Saved map deleted.';
 });
@@ -756,10 +1105,14 @@ $('closeEditorBtn').addEventListener('click', async () => {
   const selected = $('mapSelect').value;
   const saved = cachedMaps.find((map) => map.id === selected);
   const unchanged = saved
-    && JSON.stringify(saved.data && saved.data.barriers) === JSON.stringify(editorMap.barriers);
+    && JSON.stringify(saved.data && saved.data.barriers) === JSON.stringify(editorMap.barriers)
+    && (saved.data && saved.data.backgroundImage || null) === (editorMap.backgroundImage || null);
   if (!unchanged) {
     draftMap = clone(editorMap);
+    selectedBackground = editorMap.backgroundImage || null;
     await refreshMapSelect('__draft__');
+    loadBackgroundImage(selectedBackground);
+    updateBackgroundPreview();
   }
   $('mapEditor').classList.add('hidden');
 });
@@ -821,8 +1174,7 @@ function drawBall(target, px, py, radiusPx, color, letter) {
 function draw() {
   const width = canvas.width;
   const height = canvas.height;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, width, height);
+  drawBackgroundImage(ctx, backgroundImageElement, width, height);
 
   drawBarriers(ctx, roomConfig.map && roomConfig.map.barriers, width, height);
   const radius = Math.min(width, height) * roomConfig.ballRadius;
@@ -846,8 +1198,11 @@ function draw() {
 requestAnimationFrame(draw);
 
 (async () => {
+  applyVolumes();
+  setMusicMode('menu');
   playerId = await window.gameApi.getPlayerId();
   await refreshStats();
   updateSizeControls();
   await refreshMapSelect();
+  selectBackgroundFromMap();
 })();
