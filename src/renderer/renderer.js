@@ -413,11 +413,14 @@ function reportPointer(event) {
   if (!socket || socket.readyState !== WebSocket.OPEN || !myRole) return;
   const rect = canvas.getBoundingClientRect();
   const point = clampToBoard(event.clientX - rect.left, event.clientY - rect.top);
-  localPosition = point;
+  // clampToBoard returns pixels; draw() expects normalized coordinates, so keep
+  // the local prediction and the network message in the same normalized units.
+  const normalized = { x: point.x / canvas.width, y: point.y / canvas.height };
+  localPosition = normalized;
   socket.send(JSON.stringify({
     type: 'position',
-    x: point.x / canvas.width,
-    y: point.y / canvas.height,
+    x: normalized.x,
+    y: normalized.y,
   }));
 }
 
