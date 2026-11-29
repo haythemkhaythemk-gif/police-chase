@@ -95,7 +95,7 @@ the authoritative server: roles, handshake, third-player rejection, capture
 result, custom duration, fixed room settings, letter validation/uniqueness,
 barrier geometry and barrier elimination.
 
-The installer is produced at `dist\Police Chase Setup 1.0.4.exe`.
+The installer is produced at `dist\Police Chase Setup 1.0.5.exe`.
 
 ## Visual identity
 
@@ -146,7 +146,8 @@ Set `PC_SKIP_UPDATE=1` to suppress the check (used by the updater after restart)
    If a release changes the EXE, its icon, native dependencies or any file
    outside `app.asar`, run the build with `--force-full` (or set
    `FORCE_FULL_UPDATE=1`) so clients use the full installer instead of a partial
-   file swap. Release 1.0.4 is marked `forceFull` because the icon changed.
+   file swap. Release 1.0.4 was marked `forceFull` because the icon changed;
+   release 1.0.5 is a partial update (only `app.asar` is downloaded).
 
 ## Verified locally
 
