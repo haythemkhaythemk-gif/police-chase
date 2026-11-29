@@ -2,7 +2,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
 
-const { normalizeRoomConfig, ROUND_SECONDS } = require('./settings');
+const { normalizeRoomConfig, pickSoundIndex, ROUND_SECONDS } = require('./settings');
 const { ballHitsBarrier } = require('./geometry');
 
 const TICK_MS = 16;
@@ -34,8 +34,28 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
   let nextRoundTimer = null;
   let tickTimer = null;
   let ended = false;
+  // Each sound library remembers its own previous variation so it never
+  // repeats itself immediately. The chosen index is sent with the result so
+  // both players hear the same sound for the same event.
+  const lastSoundIndex = { collision: -1, capture: -1 };
 
   const log = (text) => onLog(text);
+
+  function activePlayers() {
+    return Array.from(players.values()).filter((player) => !player.left);
+  }
+
+  function connectedActivePlayers() {
+    return activePlayers().filter((player) => player.socket && player.socket.readyState === 1);
+  }
+
+  function soundFor(reason) {
+    const kind = reason === 'barrier' ? 'collision' : reason === 'catch' ? 'capture' : null;
+    if (!kind) return null;
+    const index = pickSoundIndex(kind, lastSoundIndex[kind]);
+    lastSoundIndex[kind] = index;
+    return { kind, index };
+  }
 
   function broadcast(payload) {
     const message = JSON.stringify(payload);
@@ -52,7 +72,7 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
 
   function letterMap() {
     const mapping = {};
-    for (const player of players.values()) mapping[player.id] = player.letter || null;
+    for (const player of activePlayers()) mapping[player.id] = player.letter || null;
     return mapping;
   }
 
@@ -68,7 +88,7 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
       ended,
       matchId,
       letters: letterMap(),
-      players: Array.from(players.values()).map((player) => ({
+      players: activePlayers().map((player) => ({
         id: player.id,
         role: player.role,
         x: Math.round(player.x * 10000) / 10000,
@@ -84,7 +104,7 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
       { x: 0.88, y: 0.5 },
     ];
     let index = 0;
-    for (const player of players.values()) {
+    for (const player of activePlayers()) {
       const spot = spots[index++ % spots.length];
       player.x = spot.x;
       player.y = spot.y;
@@ -92,7 +112,7 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
   }
 
   function startRound() {
-    if (players.size < 2) return;
+    if (activePlayers().length < 2) return;
     round += 1;
     timeLeft = roundSeconds;
     ended = false;
@@ -106,7 +126,7 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
 
   function roleMap() {
     const mapping = {};
-    for (const player of players.values()) mapping[player.id] = player.role;
+    for (const player of activePlayers()) mapping[player.id] = player.role;
     return mapping;
   }
 
@@ -115,38 +135,45 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
     ended = true;
     running = false;
     const playedAt = new Date().toISOString();
+    const sound = soundFor(reason);
     log(`Round ${round} won by ${winnerRole}${reason === 'barrier' ? ' (danger barrier)' : ''}.`);
     broadcast({
       type: 'result',
       winner: winnerRole,
       reason,
       loserId,
-      winnerId: Array.from(players.values()).find((player) => player.role === winnerRole)?.id,
+      winnerId: activePlayers().find((player) => player.role === winnerRole)?.id,
       matchId,
       roomId,
       round,
       playedAt,
       roles: roleMap(),
+      sound,
     });
     broadcast(snapshot());
 
-    // Roles alternate deterministically for the next round.
-    for (const player of players.values()) {
+    // Roles alternate deterministically for the next round. A player who used
+    // RETURN TO MENU is released once the round is over, so a replacement can
+    // join without the remaining player being disconnected or penalised.
+    for (const player of activePlayers()) {
       player.role = player.role === 'police' ? 'criminal' : 'police';
+    }
+    for (const player of Array.from(players.values())) {
+      if (player.left) players.delete(player.id);
     }
     nextRoundTimer = setTimeout(startRound, 3000);
   }
 
   function bothConnected() {
-    return (
-      players.size === 2 &&
-      Array.from(players.values()).every((player) => player.socket && player.socket.readyState === 1)
-    );
+    // A player who deliberately left is not counted. The remaining player can
+    // keep controlling their ball instead of the round being cancelled.
+    const active = activePlayers();
+    return active.length >= 1 && active.every((player) => player.socket && player.socket.readyState === 1);
   }
 
   function checkOutcome() {
     if (!running || ended || !bothConnected()) return;
-    const list = Array.from(players.values());
+    const list = activePlayers();
     // Danger barriers are checked first: touching one loses the round
     // immediately, regardless of roles, movement speed or the catch distance.
     for (const player of list) {
@@ -165,7 +192,9 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
       endRound('police');
     } else if (timeLeft <= 0) {
       timeLeft = 0;
-      endRound('criminal');
+      // With two players the criminal wins on time, as before. If the other
+      // player left deliberately, the remaining player wins the finished round.
+      endRound(criminal ? 'criminal' : police ? 'police' : (list[0] && list[0].role) || 'criminal', 'timeout');
     }
   }
 
@@ -189,7 +218,7 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
       return;
     }
     const playerId = url.searchParams.get('player') || crypto.randomUUID();
-    if (!players.has(playerId) && players.size >= 2) {
+    if (!players.has(playerId) && activePlayers().length >= 2) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       log('Rejected a third player.');
@@ -203,14 +232,24 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
   wss.on('connection', (socket, context) => {
     const playerId = context.playerId;
     let player = players.get(playerId);
+    const otherActive = activePlayers();
     if (!player) {
-      player = { id: playerId, socket: null, x: 0.5, y: 0.5, role: 'police', letter: null };
+      player = { id: playerId, socket: null, x: 0.5, y: 0.5, role: 'police', letter: null, left: false };
       players.set(playerId, player);
       if (!hostId) hostId = playerId;
-      if (players.size === 1) {
+      if (otherActive.length === 0) {
         roles = Math.random() < 0.5 ? ['police', 'criminal'] : ['criminal', 'police'];
+        player.role = roles[0];
+      } else if (otherActive.length === 1) {
+        // A replacement takes the role opposite the remaining player.
+        player.role = otherActive[0].role === 'police' ? 'criminal' : 'police';
+      } else {
+        player.role = 'police';
       }
-      player.role = roles[players.size - 1] || 'police';
+    } else if (player.left) {
+      // The same person returning from the menu resumes their place.
+      player.left = false;
+      player.socket = null;
     }
     if (player.socket && player.socket !== socket) player.socket.close();
     player.socket = socket;
@@ -225,10 +264,10 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
       letter: player.letter,
       isHost: player.id === hostId,
     });
-    broadcast({ type: 'status', connected: Array.from(players.values()).filter((p) => p.socket && p.socket.readyState === 1).length, total: players.size });
+    broadcast({ type: 'status', connected: connectedActivePlayers().length, total: activePlayers().length });
     log(`Player connected: ${playerId} (${player.role}).`);
 
-    if (players.size === 2 && !running && !nextRoundTimer) startRound();
+    if (activePlayers().length === 2 && !running && !nextRoundTimer) startRound();
     else broadcast(snapshot());
 
     socket.on('message', (raw) => {
@@ -238,6 +277,19 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
       } catch {
         return;
       }
+      // RETURN TO MENU: mark this player as deliberately gone so their socket
+      // closing does not cancel the round for the player who stays.
+      if (message.type === 'leave') {
+        if (player.left) return;
+        player.left = true;
+        player.letter = null;
+        if (!running) players.delete(playerId);
+        broadcast({ type: 'status', connected: connectedActivePlayers().length, total: activePlayers().length });
+        broadcast(snapshot());
+        log(`Player left the room: ${playerId}.`);
+        return;
+      }
+
       // Player identity: exactly one uppercase letter, unique in this room.
       // Clients may ask again after a rejection, but never bypass validation.
       if (message.type === 'letter') {
@@ -248,7 +300,7 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
           send(socket, { type: 'letter_error', message: 'Choose exactly one letter from A to Z.' });
           return;
         }
-        const taken = Array.from(players.values()).find(
+        const taken = activePlayers().find(
           (candidate) => candidate !== player && candidate.letter === value,
         );
         if (taken) {
@@ -282,13 +334,14 @@ function createGameServer({ roomId, key, onLog = () => {}, config = {} }) {
 
     socket.on('close', () => {
       if (player.socket === socket) player.socket = null;
-      broadcast({ type: 'status', connected: Array.from(players.values()).filter((p) => p.socket && p.socket.readyState === 1).length, total: players.size });
+      broadcast({ type: 'status', connected: connectedActivePlayers().length, total: activePlayers().length });
+      if (player.left) return;
       log(`Player disconnected: ${playerId}.`);
       if (!running) return;
       // Give the player a short window to reconnect before cancelling the round.
       setTimeout(() => {
-        if (running && !player.socket && players.size >= 2) {
-          endRound('criminal');
+        if (running && !player.socket && !player.left && activePlayers().length >= 2) {
+          endRound('criminal', 'timeout');
         }
       }, 10000);
     });
