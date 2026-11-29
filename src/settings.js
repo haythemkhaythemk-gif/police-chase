@@ -16,6 +16,10 @@ const MAX_POINTS = 2000;
 const MIN_ROUND_SECONDS = 1;
 const MAX_ROUND_SECONDS = 3600;
 const DEFAULT_ASPECT = 1100 / 760;
+// Background images are resized/compressed by the renderer before they are
+// sent through the room settings. This cap keeps the WebSocket sync small.
+const MAX_BACKGROUND_IMAGE_CHARS = 700000;
+const SOUND_VARIATIONS = Object.freeze({ collision: 4, capture: 4 });
 
 function round(value, places = 5) {
   const factor = 10 ** places;
@@ -61,11 +65,15 @@ function normalizePoint(point) {
 }
 
 // Map geometry is stored as plain normalized coordinates (x/y in [0,1]) plus
-// a thickness measured against the board's smaller dimension. No images are
-// involved, so the server can do exact geometry tests against ball positions.
+// a thickness measured against the board's smaller dimension. An optional
+// visual background is copied through unchanged; it never participates in
+// collision tests, so the server still does exact geometry checks.
 function normalizeMap(raw) {
   const barriers = [];
-  if (!raw || !Array.isArray(raw.barriers)) return { barriers };
+  const backgroundImage = normalizeBackgroundImage(raw && raw.backgroundImage);
+  if (!raw || !Array.isArray(raw.barriers)) {
+    return backgroundImage ? { barriers, backgroundImage } : { barriers };
+  }
   for (const item of raw.barriers) {
     if (barriers.length >= MAX_BARRIERS) break;
     if (!item || typeof item !== 'object') continue;
@@ -100,7 +108,26 @@ function normalizeMap(raw) {
       });
     }
   }
-  return { barriers };
+  return backgroundImage ? { barriers, backgroundImage } : { barriers };
+}
+
+function normalizeBackgroundImage(value) {
+  if (typeof value !== 'string' || !value.startsWith('data:image/')) return null;
+  if (!/^data:image\/(png|jpeg);base64,/.test(value)) return null;
+  if (value.length > MAX_BACKGROUND_IMAGE_CHARS) return null;
+  return value;
+}
+
+// Independent random pickers for the two sound libraries. Passing the last
+// index lets each library avoid repeating itself immediately, while still
+// allowing every other variation to be chosen at random.
+function pickSoundIndex(kind, previous = -1) {
+  const count = SOUND_VARIATIONS[kind] || 0;
+  if (count <= 0) return -1;
+  if (count === 1) return 0;
+  let index = previous;
+  while (index === previous) index = Math.floor(Math.random() * count);
+  return index;
 }
 
 function normalizeAspect(value) {
@@ -128,10 +155,14 @@ module.exports = {
   MAX_BALL_RADIUS,
   MIN_THICKNESS,
   MAX_THICKNESS,
+  MAX_BACKGROUND_IMAGE_CHARS,
+  SOUND_VARIATIONS,
   ROUND_SECONDS: DEFAULT_ROUND_SECONDS,
+  pickSoundIndex,
   normalizeRoundSeconds,
   normalizeBallRadius,
   normalizeThickness,
+  normalizeBackgroundImage,
   normalizeMap,
   normalizeRoomConfig,
 };
