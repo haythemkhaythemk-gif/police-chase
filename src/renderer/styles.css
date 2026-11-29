@@ -111,6 +111,36 @@ label { display: block; margin-bottom: 6px; color: #a9bad2; font-size: 12px; }
 .status { color: #86e6a8; min-height: 18px; font-size: 12px; }
 .error { color: #ff888e; min-height: 18px; font-size: 12px; }
 #stats { font-size: 13px; color: #ddd; }
+.volume-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  color: #c5d4ea;
+}
+.volume-row input[type="range"] { flex: 1; }
+.volume-row span { min-width: 42px; text-align: right; color: #9fc1ff; }
+.background-preview {
+  width: min(320px, 80vw);
+  height: auto;
+  max-height: 120px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #05080f;
+}
+.editor-background-preview {
+  width: 150px;
+  height: 48px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #05080f;
+}
+#backgroundFile, #editorBackgroundFile {
+  max-width: 320px;
+  padding: 6px;
+}
 .hidden { display: none !important; }
 #game { position: absolute; inset: 0; }
 #board {
@@ -143,6 +173,18 @@ label { display: block; margin-bottom: 6px; color: #a9bad2; font-size: 12px; }
 }
 #timer { font-size: 22px; color: #fff; text-shadow: 0 0 12px rgba(255, 255, 255, .35); }
 #letters { color: #ffd166; text-shadow: 0 0 10px rgba(255, 209, 102, .35); }
+.leave-button {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 5;
+  pointer-events: auto;
+  background: linear-gradient(180deg, #4a2030, #2a111c);
+  border-color: #a34456;
+  font-size: 12px;
+  padding: 8px 14px;
+}
+.leave-button:hover { background: linear-gradient(180deg, #6b2d41, #3a1725); border-color: #ff7a8b; }
 #winner {
   position: absolute;
   inset: 0;
